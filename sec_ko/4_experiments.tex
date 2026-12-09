@@ -1,0 +1,233 @@
+\section{실험}
+\label{sec:experiments}
+
+\subsection{평가 설정}
+\label{sec:experiments:setup}
+
+\subsubsection{데이터셋과 지표}
+주 벤치마크는 MVTec AD~2~\cite{mvtecad2}(\texttt{test\_public}, 8개 클래스)다. 이 데이터셋에는 조명 변화와 노출 변화를 포함한 어려운 획득 조건 변화가 있다. 획득 조건이 통제된 표준 벤치마크로 MVTec AD(15개 클래스)~\cite{mvtecad}와 VisA(12개 클래스)~\cite{visa}를 쓴다.
+서포트 이미지 수 $N \in \{1, 2, 4, 8, 16\}$을 평가한다. MVTec AD~2에서는 무작위 서포트 분할 세 개의 평균과 표본 표준편차를 보고하고, MVTec AD와 VisA에서는 표준 고정 분할의 결과를 보고한다.
+MVTec AD~2의 고정 분할은 세 분할 중 하나다.
+평가 지표는 클래스 매크로 \AUPRO{}와 \pAUROC{}($\mathrm{FPR} \le 0.05$에서 계산하는 정밀 국소화 지표), 이미지 단위 \IAUROC{}, 그리고 표준 벤치마크의 픽셀 단위 \PAUROC{}다.
+
+\subsubsection{기준 방법과 구현}
+\method{}는 동결된 DINOv2 ViT-L/14를 FP16 추론으로 쓴다.
+계층 5, 11, 23의 특징을 네 해상도 448, 672, 896, 1120에서 추출하고, 각 서포트 이미지의 토큰을 해상도마다 최대 2{,}048개의 프로토타입으로 압축한다(회전 뷰마다 256개, $N=1$에서는 512개).
+모든 클래스, 데이터셋, 서포트 크기에서 같은 하이퍼파라미터를 쓰며, 클래스별로 조정한 값은 없다.
+결합 파라미터($q=0.95$, $\lambda=0.125$)는 MVTec AD~2 \texttt{test\_public}의 고정 서포트 분할에서 정했다. 매칭 파라미터와 자세 파라미터($\beta=0.28$, $\rho_0=0.01$, $V=8$, $\eta=1.35$, $\lambda_q=0.25$, $\lambda_s=1.2$)는 개발 과정에서 세 데이터셋의 고정 서포트 분할로 선택했다.
+따라서 테스트 세트를 개발 중에 다시 사용했으며, 고정 분할의 모든 결과는 개발 결과다.
+비교 방법 PatchCore~\cite{patchcore}, SuperAD~\cite{superad}, AnomalyDINO~\cite{anomalydino}, FastRecon~\cite{fastrecon}, RAD~\cite{rad}, SubspaceAD~\cite{subspacead}는 같은 서포트 분할과 평가 프로토콜에서 해상도 1120(FP32)과 각자 보고한 설정으로 평가했다. RegAD~\cite{regad}는 공식 ResNet-18 STN을 해상도 224에서 쓴다.
+MVTec AD~2에서 백본이 가장 가깝게 맞춰진 비교 방법은 같은 DINOv2 ViT-L/14를 쓰는 PatchCore, AnomalyDINO, SuperAD다. 이 방법들도 수치 정밀도와 백본 특징의 사용 방식은 \method{}와 다르다. FastRecon, RAD, SubspaceAD는 각각 ResNet-50, DINOv3 ViT-B/16, DINOv2-with-registers ViT-g/14를 쓴다.
+
+\begin{table*}[!t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.5pt}
+\caption{MVTec AD~2 \texttt{test\_public}의 Few-Shot 비교(8개 클래스 매크로, 세 서포트 분할의 평균 $\pm$ 표본 표준편차, \%). $\dagger$: RegAD는 공식 공간 변환 네트워크로 해상도 224에서 실행했다. 굵은 글씨와 밑줄은 평균 기준 1위와 2위다. 시드 0 분할은 개발 중에 사용했다.}
+\label{tab:mvtec_ad2_fewshot}
+\input{tables_ko/ad2_main}
+\end{table*}
+
+\subsection{주요 결과}
+\label{sec:experiments:main}
+
+먼저 획득 조건 변화가 있는 few-shot 서포트에서 \method{}가 저-FPR 국소화를 개선하는지 확인한다.
+\Cref{tab:mvtec_ad2_fewshot}에서 \method{}는 모든 서포트 크기에서 평균 \AUPRO{}, \pAUROC{}, \IAUROC{}가 가장 높으며, 최고 기준 방법보다 각각 5.94--10.84, 3.12--5.25, 4.00--5.93\,pp 높다.
+1-shot \AUPRO{}(57.15\%)는 같은 백본을 쓰는 PatchCore보다 18.70\,pp, 2위인 SuperAD보다 10.84\,pp 높다.
+2-shot \AUPRO{}(58.64\%)는 \cref{tab:mvtec_ad2_fewshot}의 모든 기준 방법의 16-shot \AUPRO{}(최대 55.89\%)보다 높으며, 세 분할 각각에서도 그렇다(56.62--61.17\%).
+시드 0 분할은 \method{}의 파라미터를 선택한 고정 분할이다. 나머지 두 분할은 개발에 쓰지 않았지만, 세 분할 모두 같은 테스트 세트를 공유한다.
+고정 분할은 1-shot과 2-shot에서 유리한 추출이다. 고정 분할의 \AUPRO{}는 60.23\%와 61.17\%이며, 나머지 두 분할은 1-shot에서 55.96\%와 55.26\%, 2-shot에서 56.62\%와 58.11\%다. 고정 분할의 이전 1-shot 실행은 60.14\%였다(보충 자료 표~\ref{S-tab:fixed_split}).
+
+SuperAD에 같은 네 해상도를 주고 원래 맵을 평균하면, 2-shot \AUPRO{} 차이는 8.84\,pp에서 5.88\,pp로, 16-shot 차이는 5.94\,pp에서 3.51\,pp로 줄어든다. 남은 차이는 각 분할에서 \method{}에 유리하다(각각 5.76--6.01\,pp와 3.18--3.80\,pp). 같은 변경은 SubspaceAD의 평균 \AUPRO{}를 2.54\,pp와 2.91\,pp 낮춘다(보충 자료 표~\ref{S-tab:baseline_multires}). 이 비교는 해상도 수만 통제한다. 매칭, 계층, 서포트 뷰, 결합, 수치 정밀도는 여전히 다르다.
+
+\begin{table}[!t]
+\centering\scriptsize\setlength{\tabcolsep}{4pt}
+\caption{획득 조건별 \AUPRO{}(MVTec AD~2 \texttt{test\_public}, 세 서포트 분할 평균, \%). 변화 조건: 과노출, 저노출, 클래스별 변화 1--4개의 평균이며, 각 값은 클래스마다 계산한 뒤 8개 클래스에 대해 평균했다. 굵은 글씨와 밑줄은 열마다 1위와 2위다.}
+\label{tab:condition}
+\input{tables_ko/condition}
+\end{table}
+
+\begin{table}[!t]
+\centering\scriptsize\setlength{\tabcolsep}{4pt}
+\caption{MVTec AD~2 \texttt{test\_public}에서 \method{}와 SuperAD의 대응 \AUPRO{} 차이(pp). 8개 클래스와 세 서포트 분할의 평균과 2단계 부트스트랩 95\% 신뢰구간(CI). 클래스와 분할: 평균 차이가 양수인 클래스 수(8개 중)와 서포트 분할 수(3개 중). $p$: 8개 클래스에 대한 정확 양측 Wilcoxon 부호 순위 검정. $p_\mathrm{Holm}$: 다섯 서포트 크기에 대해 보정한 값.}
+\label{tab:paired_superad}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}r c c c c c c}
+\toprule
+Shot & 평균 & 95\% CI & 클래스 & 분할 & $p$ & $p_\mathrm{Holm}$ \\
+\midrule
+1 & $+10.84$ & $[+5.33, +17.84]$ & 7 & 3 & 0.016 & 0.063 \\
+2 & $+8.84$ & $[+4.62, +13.76]$ & 8 & 3 & 0.008 & 0.039 \\
+4 & $+6.64$ & $[+3.39, +9.89]$ & 7 & 3 & 0.016 & 0.063 \\
+8 & $+6.28$ & $[+3.03, +9.52]$ & 7 & 3 & 0.016 & 0.063 \\
+16 & $+5.94$ & $[+2.32, +9.47]$ & 7 & 3 & 0.039 & 0.063 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsubsection{대응 통계 분석}
+\label{sec:experiments:stats}
+\Cref{tab:mvtec_ad2_fewshot}의 표준편차는 각 방법이 서포트 분할에 따라 얼마나 변하는지를 나타낸다. 그러나 모든 방법이 같은 분할을 쓰므로 이 변동의 상당 부분은 방법 사이에 공유된다.
+그래서 모든 서포트 크기에서 \AUPRO{}가 가장 강한 기준 방법인 SuperAD와 \method{}의 대응 차이를 분석한다(\cref{tab:paired_superad}).
+신뢰구간은 클래스를 재표집하고 각 클래스 안에서 서포트 분할을 재표집하는 2단계 부트스트랩으로 구한다. 검정은 8개 클래스 단위 차이에 대한 정확 Wilcoxon 부호 순위 검정이며 Holm 보정~\cite{holm1979simple}을 적용한다.
+\AUPRO{} 차이는 모든 서포트 크기에서 세 분할 모두 양수이며, 단일 분할에서 가장 작은 값은 4.65\,pp다.
+개발 분할의 차이가 세 분할 중 가장 큰 경우는 8-shot뿐이다. 따라서 이점은 파라미터를 선택한 분할에만 한정되지 않는다.
+부트스트랩 구간은 모든 서포트 크기에서 0을 포함하지 않으며, 차이는 8개 클래스 중 7개 또는 8개에서 양수다. 예외는 \texttt{can}이며, 다섯 서포트 크기 중 네 개에서 \method{}가 SuperAD보다 낮다(0.12--2.57\,pp).
+Wilcoxon 검정은 클래스 수에 제한을 받는다. 클래스가 8개이면 얻을 수 있는 가장 작은 양측 $p$값은 0.008이며, Holm 보정 후 0.05 미만으로 남는 것은 2-shot 차이뿐이다.
+\IAUROC{} 차이는 $+4.94$에서 $+6.29$\,pp이며, 이 구간도 모든 서포트 크기에서 0을 포함하지 않는다.
+\pAUROC{}($+3.12$에서 $+5.79$\,pp)의 근거는 더 약하다. 16-shot 구간은 0을 포함하고, 보정 후 0.05 미만으로 남는 검정이 없다.
+따라서 SuperAD에 대한 이점은 \AUPRO{}와 \IAUROC{}에 대해서만 주장하고 \pAUROC{}에 대해서는 주장하지 않는다.
+클래스별 결과가 있는 7개 방법에 대한 Friedman 검정~\cite{demsar2006statistical}은 모든 서포트 크기에서 성능이 같다는 가설을 기각하며($p \le 2.2\times10^{-4}$), \method{}의 평균 순위가 가장 좋다(1.38--1.75). 그러나 클래스가 8개이므로 Nemenyi 기준은 \method{}를 RAD, FastRecon, 그리고 2--16-shot의 AnomalyDINO와만 구분한다(보충 자료 표~\ref{S-tab:paired_full}, 표~\ref{S-tab:friedman}).
+
+\subsubsection{획득 조건별 성능}
+\Cref{tab:condition}은 기본 조건과 변화 조건(과노출, 저노출, \texttt{shift\_*})을 나누어 보여 준다.
+변화 조건에서 \method{}의 \AUPRO{}가 가장 높다. 2-shot에서 58.43\%, 16-shot에서 61.74\%다.
+기본 조건에서도 \method{}가 가장 높으며(59.58\%와 63.27\%), SubspaceAD보다 근소하게 앞선다(0.72\,pp와 0.17\,pp).
+기본 조건의 최고 기준 방법인 SubspaceAD는 변화 조건에서 9.21\,pp와 10.73\,pp 떨어지지만, \method{}는 1.15\,pp와 1.53\,pp 떨어진다.
+PatchCore와 SuperAD도 적게 떨어지지만(0.68--2.25\,pp) 전체 정확도가 낮다. \method{}는 SuperAD보다 기본 조건에서 4.69--8.52\,pp, 변화 조건에서 5.41--8.47\,pp 높다.
+
+HSA는 정상 변동을 담기에 너무 작은 서포트에서 올 수도 있고, 서포트와 다른 획득 조건에서 올 수도 있다.
+다섯 서포트 크기 전체에 대한 클래스 단위 분석으로 두 원인을 비교한다(보충 자료 표~\ref{S-tab:support_vs_shift}).
+최근접 이웃 매칭 방법인 PatchCore와 SuperAD에서 서포트를 한 번 두 배로 늘리면 \AUPRO{}가 3.78\,pp와 2.77\,pp 오른다. 이 값은 기본 조건과 변화 조건 사이의 전체 차이(0.88\,pp와 1.57\,pp)보다 크다. 따라서 이 방법들에서는 제한된 서포트가 더 큰 오차 원인이다.
+이 두 방법에 대한 \method{}의 이득은 서포트를 두 배로 늘릴 때마다 2.47\,pp와 1.45\,pp 줄어들며, 부트스트랩 구간은 0을 포함하지 않는다. 반면 이 이득은 기본 조건과 변화 조건 사이에서 다르지 않다($-0.49$\,pp와 $+0.20$\,pp, 구간이 0을 포함).
+\method{}도 변화 자체의 영향은 없애지 못한다. \method{}의 기본--변화 조건 차이(1.37\,pp)는 SuperAD와 비슷하다.
+이 결과는 HSA를 제한된 서포트의 결과로 보는 해석을 지지한다.
+
+\begin{table}[!t]
+\centering\scriptsize\setlength{\tabcolsep}{1.5pt}
+\caption{MVTec AD와 VisA의 \AUPRO{}(고정 서포트 분할, \%). 굵은 글씨와 밑줄은 각 열의 1위와 2위다. \method{}의 매칭 파라미터와 자세 파라미터는 이 분할에서 선택했다.}
+\label{tab:mvtec_visa_fewshot}
+\input{tables_ko/mvtec_visa}
+\end{table}
+
+\subsubsection{MVTec AD와 VisA}
+획득 조건이 통제된 MVTec AD와 VisA에서는(\cref{tab:mvtec_visa_fewshot}) 10개 설정 중 5개에서 SubspaceAD의 \AUPRO{}가 가장 높다.
+\method{}는 4개 설정에서 1위, 나머지 6개에서 2위이며, SuperAD보다 1.23--9.55\,pp 높고, 10개 설정 모두에서 \IAUROC{}가 가장 높다(보충 자료 표~\ref{S-tab:mvtec_visa_full}).
+\method{}는 MVTec AD의 1--2-shot에서 SubspaceAD보다 0.29--0.47\,pp, VisA의 1--4-shot에서 0.43--2.71\,pp 낮고, MVTec AD의 16-shot에서 FastRecon보다 0.02\,pp 낮다. 반면 MVTec AD의 4--8-shot에서 SubspaceAD보다 1.08--1.50\,pp, VisA의 8--16-shot에서 0.14--0.72\,pp 높다.
+1--2-shot에서는 획득 조건이 통제된 두 벤치마크 모두에서 SubspaceAD가 앞선다. MVTec AD~2에서 SubspaceAD의 \AUPRO{}는 2-shot과 16-shot의 획득 조건 변화에서 9.21\,pp와 10.73\,pp 떨어지며, \method{}의 하락은 1.15\,pp와 1.53\,pp다(\cref{tab:condition}).
+두 가지 주의점이 있다.
+첫째, 이 비교는 서포트 분할 하나를 쓴다. MVTec AD의 2-shot과 16-shot에서 최고 방법과의 차이(0.29\,pp와 0.02\,pp)는 이 서포트 크기에서 세 번 추출한 서포트에 대한 \method{}의 표준편차(0.61\,pp와 0.06\,pp. 보충 자료 표~\ref{S-tab:saturation_shots})보다 작다.
+둘째, \method{}의 매칭 파라미터와 자세 파라미터는 이 분할과 이 테스트 세트에서 선택했지만 기준 방법은 각자 보고한 설정을 쓴다. 따라서 이 비교는 알 수 없는 정도로 \method{}에 유리하다.
+
+\subsection{제거 실험}
+\label{sec:experiments:ablation}
+
+MVTec AD~2, MVTec AD, VisA의 1-shot과 4-shot 고정 서포트 분할에서 \method{}의 모듈을 한 번에 하나씩 제거하거나 교체한다(\cref{tab:module_ablation}).
+기준 행은 이 실험을 위해 다시 실행했으며, 같은 설정의 이전 실행과 \AUPRO{} 차이는 최대 0.09\,pp다(MVTec AD~2의 1-shot에서 60.23\% 대 60.14\%, 4-shot에서 61.40\% 대 61.38\%. 보충 자료 표~\ref{S-tab:fixed_split}). 이 크기의 차이는 관측된 실행 간 변동 범위 안에 있다.
+이 차이들은 파라미터 선택에 쓴 분할과 테스트 세트에서 얻은 단일 분할 개발 결과이며 신뢰구간이 없다.
+설정별 \pAUROC{}와 \IAUROC{}는 보충 자료에 있다(표~\ref{S-tab:module_ablation_pauroc}, 표~\ref{S-tab:module_ablation_iauroc}).
+
+\begin{table}[!t]
+\centering\scriptsize\setlength{\tabcolsep}{1.6pt}
+\caption{\method{}의 모듈 제거 실험(고정 서포트 분할, \AUPRO{}). 첫 행: \method{}(\%). 나머지 행: 모듈 하나를 제거하거나 교체했을 때의 변화(pp. 음수는 해당 모듈이 도움이 된다는 뜻이다). 평균: 반올림 전 값으로 여섯 설정에 대해 계산했다(게이트는 4-shot 세 설정). \missing: 1-shot에서는 회전 뷰를 항상 추가하므로 해당하지 않는다.}
+\label{tab:module_ablation}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l r r r r r r r}
+\toprule
+& \multicolumn{2}{c}{MVTec AD~2} & \multicolumn{2}{c}{MVTec AD} & \multicolumn{2}{c}{VisA} & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+구성 & 1 & 4 & 1 & 4 & 1 & 4 & 평균 \\
+\midrule
+\method{} (\%) & 60.23 & 61.40 & 82.01 & 85.04 & 81.61 & 85.19 & \missing \\
+\midrule
+단일 해상도(672) & $-4.06$ & $-4.63$ & $-1.70$ & $-1.23$ & $-4.65$ & $-3.53$ & $-3.30$ \\
+$F_m$ 대신 $d_m$ & $-3.57$ & $-2.28$ & $-0.73$ & $-0.18$ & $-0.98$ & $-0.25$ & $-1.33$ \\
+포화 없음($\rho_0=1$) & $+0.10$ & $+0.13$ & $-0.26$ & $-0.11$ & $+0.07$ & $+0.07$ & $+0.00$ \\
+균등 질량 & $-2.45$ & $-1.56$ & $-0.17$ & $-0.04$ & $-0.47$ & $-0.00$ & $-0.78$ \\
+압축 없음 & $+0.14$ & $+0.21$ & $+0.04$ & $-0.09$ & $+0.18$ & $+0.07$ & $+0.09$ \\
+회전 뷰 없음 & $-3.45$ & $-1.50$ & $-1.53$ & $-0.90$ & $-0.52$ & $-0.23$ & $-1.35$ \\
+자세 오프셋·뷰 검사 없음 & $-0.07$ & $-1.98$ & $+0.06$ & $+0.29$ & $-0.26$ & $+0.00$ & $-0.33$ \\
+게이트 항상 열림 & \missing & $+0.00$ & \missing & $-0.03$ & \missing & $+0.20$ & $+0.06$ \\
+얕은 계층 없음($\lambda=0$) & $-1.62$ & $-1.08$ & $-0.56$ & $-0.32$ & $-0.45$ & $+0.03$ & $-0.67$ \\
+연결 요소 단계 없음 & $-0.65$ & $-0.50$ & $+0.43$ & $+0.52$ & $+0.65$ & $+0.36$ & $+0.14$ \\
+평균 집계 & $-0.75$ & $-0.55$ & $+0.32$ & $+0.35$ & $-0.15$ & $-0.23$ & $-0.17$ \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsubsection{구성 요소별 기여}
+\textit{관측 확장.}
+네 해상도를 단일 해상도 672로 바꾸면 손실이 가장 크다. 여섯 설정에서 \AUPRO{}가 1.23--4.65\,pp(평균 3.30\,pp) 떨어지고, \pAUROC{}도 여섯 설정 모두에서 떨어진다(0.77--1.42\,pp).
+이 비교는 해상도 수와 가장 높은 입력 해상도(1120 대 672)를 함께 바꾼다. 두 요인 각각의 기여는 밝히지 못했다.
+MVTec AD와 VisA에서는 손실이 4-shot보다 1-shot에서 크지만 MVTec AD~2에서는 작다(4.06\,pp 대 4.63\,pp). 따라서 이 실험은 서포트가 작을수록 효과가 커진다는 것을 보이지 못한다.
+
+\textit{자유 에너지와 프로토타입 질량.}
+같은 프로토타입과 뷰에 대해 최근접 거리 $d_m$으로 점수화하면 여섯 설정 모두에서 \AUPRO{}가 0.18--3.57\,pp(평균 1.33\,pp), \IAUROC{}가 0.09--1.38\,pp 떨어진다. 손실은 각 데이터셋에서 4-shot보다 1-shot에서 크다.
+\pAUROC{}는 일관된 부호 없이 변한다. 따라서 이득은 영역 기반 지표와 이미지 단위 지표에 해당한다.
+프로토타입 질량을 균등하게 하면 \AUPRO{}가 MVTec AD~2에서 2.45\,pp와 1.56\,pp 떨어지고, 다른 두 데이터셋에서는 최대 0.47\,pp 떨어진다. MVTec AD~2에서 자유 에너지의 이득은 질량에 의존한다.
+프로토타입 대신 모든 토큰을 유지하면 \AUPRO{}가 $-0.09$에서 $+0.21$\,pp 변한다. 따라서 압축의 비용은 최대 0.21\,pp다.
+
+\textit{회전 뷰.}
+회전 뷰를 없애면 여섯 설정에서 \AUPRO{}가 0.23--3.45\,pp(평균 1.35\,pp), \IAUROC{}가 0.29--2.38\,pp 떨어진다.
+\AUPRO{} 손실은 각 데이터셋에서 4-shot보다 1-shot에서 크다.
+손실은 VisA에서 가장 작다. VisA에서는 서포트 이미지당 불일치도 검사를 통과하는 회전 뷰가 평균 1개 미만이다.
+뷰는 유지하고 자세 오프셋과 뷰 검사를 없애면 \AUPRO{}가 $-1.98$에서 $+0.29$\,pp 변한다. 손실은 MVTec AD~2에서 가장 크며, 여기서는 \IAUROC{}도 2.21\,pp와 1.25\,pp 떨어진다.
+4-shot에서 모든 클래스의 클래스 게이트를 열면 \AUPRO{}가 최대 0.20\,pp 변한다. 게이트는 정확도를 높이지 않으며, 정렬된 상태로 나타나는 제품에서 회전 뷰를 쓰지 않도록 하는 것이 게이트의 목적이다.
+
+\textit{결합 규칙.}
+얕은 계층을 없애면 여섯 설정 중 다섯에서 \AUPRO{}가 0.32--1.62\,pp 떨어진다.
+순위 가중치를 평균으로 바꾸면 \AUPRO{}가 MVTec AD~2(0.75\,pp와 0.55\,pp)와 VisA(0.15\,pp와 0.23\,pp)에서 떨어지지만 MVTec AD에서는 오른다(0.32\,pp와 0.35\,pp).
+연결 요소 단계도 데이터셋에 따라 효과가 다르다. 이 단계를 없애면 MVTec AD~2에서 \AUPRO{}가 떨어지고(0.65\,pp와 0.50\,pp) 여섯 설정 중 다섯에서 \IAUROC{}가 떨어진다(MVTec AD~2에서 최대 2.76\,pp). 반면 MVTec AD와 VisA에서는 \AUPRO{}가 오르고(0.36--0.65\,pp), 여섯 설정 모두에서 \pAUROC{}가 오른다(0.16--0.84\,pp).
+
+요약하면, 관측 확장, 자유 에너지, 회전 뷰의 세 모듈은 제거했을 때 여섯 설정 모두에서 \AUPRO{}를 낮춘다.
+순위 가중치, 연결 요소 단계, 자세 오프셋, 포화의 효과는 데이터셋에 따라 다르다.
+\method{}의 모든 결과는 하나의 고정 설정으로 보고하며, 데이터셋마다 모듈을 고르지 않는다.
+
+\begin{table}[!t]
+\centering\scriptsize\setlength{\tabcolsep}{2.5pt}
+\caption{세 번의 서포트 추출과 다섯 서포트 크기에서 포화를 제거한 효과($\rho_0=1$ 빼기 $\rho_0=0.01$. 클래스 매크로, 15쌍의 평균, pp). \AUPRO{} 열: \method{}와 포화 없는 에너지의 평균(\%). 쌍: 15쌍 중 포화 없는 에너지가 더 높은 쌍의 수.}
+\label{tab:saturation}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}l c c r c r c r c}
+\toprule
+& \multicolumn{4}{c}{\AUPRO} & \multicolumn{2}{c}{\pAUROC} & \multicolumn{2}{c}{\IAUROC} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+데이터셋 & $\rho_0{=}0.01$ & $\rho_0{=}1$ & 변화 & 쌍 & 변화 & 쌍 & 변화 & 쌍 \\
+\midrule
+MVTec AD~2 & 60.04 & 60.16 & $+0.13$ & 12 & $-0.24$ & 1 & $+0.11$ & 11 \\
+MVTec AD & 84.32 & 84.11 & $-0.21$ & 0 & $-0.16$ & 0 & $-0.05$ & 6 \\
+VisA & 84.71 & 84.76 & $+0.06$ & 15 & $+0.06$ & 15 & $-0.01$ & 6 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsubsection{세 번의 서포트 추출에서 본 포화}
+\label{sec:experiments:saturation}
+단일 분할 제거 실험에서는 포화의 평균 효과가 나타나지 않는다.
+그래서 데이터셋마다 세 번의 서포트 추출(고정 분할과 무작위 추출 두 개)과 다섯 서포트 크기 전체에서 \method{}($\rho_0=0.01$)와 포화 없는 자유 에너지($\rho_0=1$)를 비교한다. 데이터셋마다 15쌍이며, 각 쌍은 같은 서포트 이미지를 쓴다(\cref{tab:saturation}. 서포트 크기별 결과는 보충 자료 표~\ref{S-tab:saturation_shots}).
+효과는 작아서 한 쌍에서 \AUPRO{} 최대 0.33\,pp다. 그러나 부호는 한 데이터셋 안에서 일관되고 데이터셋 사이에서는 다르다.
+MVTec AD에서 포화는 15쌍 모두에서 \AUPRO{}와 \pAUROC{}를 높인다(평균 0.21\,pp와 0.16\,pp).
+VisA에서 포화는 15쌍 모두에서 두 지표를 낮춘다(0.06\,pp).
+MVTec AD~2에서 포화는 15쌍 중 12쌍에서 \AUPRO{}를 낮추고(평균 0.13\,pp), \pAUROC{}를 평균 0.24\,pp 높인다.
+따라서 \cref{tab:module_ablation}의 평균 0은 반대 방향 효과가 상쇄된 결과다. 포화는 모든 데이터셋에 필요한 구성 요소가 아니며, $\rho_0=0.01$을 하나의 고정 설정으로 유지한다.
+
+\subsubsection{1-shot에서의 서포트 민감도}
+\label{sec:experiments:support1}
+1-shot 결과는 어떤 이미지를 뽑는지에 따라 달라진다.
+MVTec AD~2의 세 분할에서 \method{}의 \AUPRO{} 표준편차는 1-shot에서 2.69\,pp, 2-shot에서 2.32\,pp이고, 4-shot부터는 최대 0.68\,pp다. 변동이 가장 큰 클래스는 \texttt{can}이며(10.66\,pp와 10.38\,pp), \method{}에 어려운 분할은 SuperAD에도 어렵다.
+고정 분할과 무작위 추출 두 개를 쓴 사후 진단에서, 결함 없는 테스트 이미지의 패치에서 단일 서포트 이미지까지의 평균 최근접 이웃 거리는 클래스 안에서 1-shot \AUPRO{}와 음의 상관을 보인다(Pearson $r=-0.69$, $n=24$). 이 결과는 이 의존성의 일부가 단일 이미지가 정상 변동을 얼마나 잘 덮는지와 관련됨을 보여 준다.
+
+\begin{table}[!t]
+\centering\scriptsize\setlength{\tabcolsep}{3pt}
+\caption{\method{}의 클래스당 적합 시간과 쿼리당 시간 기록(고정 서포트 분할, FP16. 적합 / 쿼리, 초). 동시 작업이 있는 혼합 하드웨어에서 측정했으므로 값은 규모만 나타낸다. $\ddagger$: 두 번째 서버에서 측정했다. 나머지는 모두 RTX A6000 서버에서 측정했다.}
+\label{tab:timing}
+\begin{tabular*}{\columnwidth}{@{\extracolsep{\fill}}r c c c}
+\toprule
+Shot & MVTec AD~2 & MVTec AD & VisA \\
+\midrule
+1 & 23.5 / 1.59 & 15.9 / 0.60 & 20.0 / 0.86 \\
+2 & 29.7 / 0.82$^\ddagger$ & 24.5 / 0.30$^\ddagger$ & 22.1 / 0.40$^\ddagger$ \\
+4 & 55.8 / 1.64 & 28.0 / 0.66 & 32.3 / 0.87 \\
+8 & 112.3 / 1.82 & 60.2 / 0.77 & 55.0 / 0.79 \\
+16 & 299.1 / 0.94$^\ddagger$ & 133.0 / 0.98 & 124.3 / 0.87 \\
+\bottomrule
+\end{tabular*}
+\end{table}
+
+\subsubsection{계산 비용}
+\label{sec:experiments:cost}
+\Cref{tab:timing}은 고정 분할 실행에서 기록한 클래스당 적합 시간과 쿼리당 시간을 보여 준다.
+적합 시간은 1-shot의 16--24\,s에서 16-shot의 124--299\,s로 늘어나며, 쿼리 하나에 0.3--1.8\,s가 걸린다.
+이 값은 통제된 벤치마크가 아니다. 실행에는 GPU가 다른 두 서버를 썼고, 두 프로세스가 각 GPU를 공유했다. 쿼리 시간은 이미지 로딩, CPU에서의 연결 요소 단계, 지표 누적을 포함한 종단 간 벽시계 시간이다.
+예를 들어 두 번째 서버의 실행은 인접한 서포트 크기보다 쿼리 시간이 짧다.
+MVTec AD와 VisA에서 SubspaceAD는 각 서포트 이미지의 회전 뷰 30개를 ViT-g/14 백본으로 처리하며, 기록된 시간은 적합 205--3{,}211\,s, 쿼리당 2.9--3.3\,s다. 이 값은 첫 번째 서버의 별도 실행에서 얻었으며 같은 주의점이 적용된다.
+같은 서버에서 측정한 제거 실험 실행에서, 프로토타입 대신 모든 토큰을 유지하면 4-shot 쿼리 시간이 약 두 배가 된다.
+최대 메모리는 기록하지 않았다.
+

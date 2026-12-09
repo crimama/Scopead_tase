@@ -1,0 +1,25 @@
+\begin{algorithm}[H]
+\caption{\method{}: 정상 서포트에 대한 적합과 쿼리에 대한 추론. 식 번호는 본문의 식을 가리킨다.}
+\label{alg:scopead}
+\footnotesize
+\textbf{입력:} 정상 서포트 $\mathcal{S}$, 동결된 ViT, 계층 $\mathcal{L}$, 해상도 $\mathcal{R}$, 프로토타입 수 $M$, 뷰 수 $V$, 게이트 비율 $\eta$, 온도 계수 $\beta$, 포화 수준 $\rho_0$, 분위수 $q$, 가중치 $\lambda$.\\[2pt]
+\textbf{적합(제품마다 한 번)}
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+  \item 모든 서포트 이미지를 $V$개 각도로 회전하고 $r_0$에서 계층 23 토큰을 추출한다. $N>1$이면 서포트 불일치도 $\Delta^{s}_{i,v}$를 계산하고, $\min \Delta^{s}_{i,v}/\Delta^{s}_{i,0} \le \eta$이면 클래스 게이트를 연다. $N=1$이면 게이트를 열고 (\ref{M-eq:pose-offset})의 서포트 불일치도 항을 0으로 둔다.
+  \item 각 해상도 $r \in \mathcal{R}$에서 모든 서포트 이미지의 기본 뷰에 대해 $\mathcal{L}$의 모든 계층의 $\ell_2$ 정규화 토큰을 추출한다. 게이트가 열렸으면 회전 뷰에 대해서도 추출한다.
+  \item 각 이미지와 뷰의 토큰을 결합 기술자에서 $M$개 셀로 분할하고, 계층별 프로토타입과 질량 (\ref{M-eq:prototype})을 뱅크 $B_{l,r}$에 저장한다.
+  \item 각 단위에서 압축하지 않은 기본 토큰을 출처 사이에서($N>1$) 또는 공간 이웃 밖에서($N=1$) 매칭한다. 최근접 거리의 중앙값에 하한 $10^{-3}$을 두어 $\sigma_m$을 얻고, $\tau_m=\max\{\beta\sigma_m,10^{-4}\}$로 둔다.
+  \item $\tau_m$을 고정한 채, LSO에서는 다른 출처의 활성 프로토타입 뱅크에 대해 (\ref{M-eq:lso}), LNO에서는 사용할 수 있는 기본 토큰에 대해 (\ref{M-eq:lno}) $D_m$을 계산한다. $c_m=\max\{\mathcal Q_q(D_m),\epsilon\}$으로 둔다.
+\end{enumerate}
+\textbf{추론(쿼리 $x^q$마다)}
+\begin{enumerate}\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}
+  \item 각 해상도 $r$에서 순전파 한 번으로 모든 계층의 쿼리 토큰을 추출한다.
+  \item 게이트가 열렸으면 $r_0$의 토큰으로 쿼리 불일치도 $\Delta^{q}_{i,v}$를 계산하고, 불일치도 검사를 통과한 뷰를 유지하고, 그 오프셋 $o_{i,v}$를 정한다 (\ref{M-eq:pose-offset}).
+  \item 각 단위 $m$에서 포화 자유 에너지 $F_m(x^q,p)$ (\ref{M-eq:energy})와 보정 점수 $z_m = F_m / c_m$ (\ref{M-eq:scale-cm})을 계산한다.
+  \item 가중치 $(\lambda, 0.5, 0.5)$로 계층을 $S_{r}$로 결합하고 (\ref{M-eq:layer-fusion}), $H \times W$로 보간한다.
+  \item 각 픽셀에서 $R$개 점수를 정렬하고 순위 가중치 $w_k$로 결합해 $A(x^q,p)$를 얻는다 (\ref{M-eq:scale-renyi-mean}). 잡음 가드가 작동하면 가장 낮은 두 해상도만 쓴다. 99번째 백분위수 이상의 연결 요소를 그 최댓값으로 채운다.
+  \item 이미지 단위 점수 $s(x^q)$를 $A$의 상위 1\% 평균으로 계산한다 (\ref{M-eq:image-score}).
+\end{enumerate}
+\textbf{출력:} 이상 맵 $A(x^q)$와 이미지 단위 점수 $s(x^q)$.
+\end{algorithm}
+

@@ -1,0 +1,35 @@
+\section{관련 연구}
+\label{sec:related}
+
+\subsection{Few-Shot 이상 탐지의 참조 매칭}
+\label{sec:related:matching}
+
+산업 이상 탐지는 정상 외관을 패치 분포~\cite{padim}, 교사--학생 특징 차이~\cite{rd4ad}, 또는 모의 결함으로 학습한 판별 임베딩~\cite{draem}으로 모델링한다. Few-shot 이상 탐지는 소수의 정상 참조 이미지로 결함 위치를 찾는다.
+부족한 참조를 보완하기 위해, 기존 연구는 이미지 사이의 기하 정렬을 학습하거나~\cite{regad} 시각--언어 사전 지식으로 정상 패턴과 이상 패턴을 구분한다~\cite{winclip,promptad}. 다른 방법은 보조 데이터에서 비교 규칙이나 프롬프트를 메타 학습하거나~\cite{inctrl,anomalyclip}, 레이블 없는 테스트 이미지끼리 비교한다~\cite{musc}.
+본 논문처럼 소수의 정상 이미지와 동결된 사전학습 특징만 쓰는 방법은 최근접 이웃 거리~\cite{patchcore,anomalydino,superad}, 재구성 오차~\cite{fastrecon}, 또는 부분공간 투영 거리~\cite{subspacead}로 편차를 측정한다.
+동결 특징의 패치 매칭은 학습 없이 새 제품에 적용할 수 있다~\cite{anomalydino,superad}. 최근 MVTec AD~2 연구~\cite{fewshotad2baseline}는 고정 해상도에서 이 매칭이 계층과 서포트 크기에 어떻게 의존하는지 분석했다.
+그러나 단일 해상도의 매칭은 미관측 정상 변동이 다양한 크기의 결함과 함께 나타날 때 HSA에 취약하다. \method{}는 매칭 단위를 계층과 해상도 양쪽으로 확장한다.
+
+매칭 단위 안의 세 가지 설계 선택에는 선행 연구가 있다.
+최근접 이웃 거리와 로짓 자유 에너지는 모두 분포 외 점수로 쓰인다~\cite{sun2022knn,liu2020energy}. \method{}는 쿼리 패치와 가중 서포트 프로토타입 사이의 거리에 포화 자유 에너지를 적용하며, 밀도 모델은 학습하지 않는다.
+PatchCore~\cite{patchcore}는 탐욕적 코어셋으로 메모리 뱅크를 줄인다. 이 코어셋은 드문 패턴을 남기지만 각 패턴이 얼마나 자주 나타나는지는 남기지 않는다. \method{}는 같은 탐욕적 선택으로 프로토타입을 배치하고, 각 프로토타입이 대표하는 서포트 토큰의 비율도 저장한다.
+참조 이미지의 회전 사본은 작은 서포트를 늘린다. AnomalyDINO~\cite{anomalydino}는 회전 사본을 기본으로 추가하고, 제품이 정렬된 상태로 나타난다고 알려진 경우에는 생략한다. SubspaceAD~\cite{subspacead}는 각 정상 이미지의 무작위 회전 뷰 30개에 부분공간을 적합한다.
+\method{}는 회전 뷰를 추가할지를 서포트만으로 정하고, 각 뷰에 쿼리 및 다른 서포트 이미지와의 불일치도에 따른 벌점을 준다.
+
+\subsection{다중 스케일 관측과 점수 결합}
+\label{sec:related:fusion}
+
+다중 계층 특징과 다중 해상도 특징은 국소 질감부터 전역 문맥까지 단서를 준다. DPT~\cite{ranftl2021vision}는 밀집 예측을 위해 여러 계층의 ViT 특징을 조합하고, S$^2$~\cite{shi2024scaling}는 동결된 백본에 다중 해상도 입력을 적용한다.
+이상 탐지에서 다중 계층 특징은 연결해서 한 공간에서 매칭하거나~\cite{patchcore}, 계층마다 점수화한 뒤 합친다~\cite{superad,freepatch}. FreePatch~\cite{freepatch}는 단일 해상도의 합성곱 계층 점수를 정상 통계로 정규화한 뒤 합친다.
+그러나 고정 패치 ViT의 계층과 해상도를 모두 확장하려면 모든 관측의 기본 점수 척도를 맞춰야 한다. 척도를 맞춘 뒤에도 균등 평균은 특정 해상도에 집중된 결함 반응을 희석할 수 있다.
+\method{}는 서포트 교차 매칭 점수의 상위 분위수로 모든 척도를 맞추고, 순서 가중 평균 형태~\cite{yager1988owa}의 픽셀별 순위 가중치로 해상도를 통합한다(\cref{sec:method:fusion}, \cref{sec:method:aggregation}).
+
+\subsection{획득 조건 변화와 저-FPR 국소화}
+\label{sec:related:shift}
+
+정상 분포의 변화는 이상 탐지에서 오경보를 일으킬 수 있다~\cite{cao2023shift}. 산업 검사에서 획득 조건 변화는 결함 없는 영역의 매칭 거리를 높일 수 있다.
+AeBAD~\cite{aebad}는 생산 공정 안의 배경 변화와 조명 변화를 도입하고, MVTec AD~2~\cite{mvtecad2}는 학습 데이터에 없는 극단적인 조명 조건과 노출 조건을 추가한다.
+Few-shot 서포트는 이런 변화를 담을 수 없다. 따라서 평가는 높아진 정상 점수가 낮은 오경보율에서 결함 검출을 얼마나 줄이는지 보여 주어야 한다.
+표준 AUROC는 전체 FPR 범위를 요약하므로 이 구간에 대해 알려 주는 정보가 적다. 반면 AUPIMO~\cite{aupimo}와 낮은 FPR로 제한한 \AUPRO{}는 이 구간을 직접 측정한다.
+따라서 본 논문은 MVTec AD~2에서 few-shot 서포트와 획득 조건 변화 아래의 저-FPR 국소화를 비교한다.
+
